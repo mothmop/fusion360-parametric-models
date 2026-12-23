@@ -26,9 +26,17 @@ def run(context):
             ("Corner_R", 0.40, "mm", "Outer corner fillet radius"),
             
             # Adafruit 3844 (4x4 Matrix Keypad) - Positioned at bottom
-            ("Keypad_Cut_W", 6.95, "mm", "Keypad cutout width (includes clearance)"),
-            ("Keypad_Cut_H", 7.75, "mm", "Keypad cutout height (includes clearance)"),
+            ("Keypad_Body_W", 6.50, "mm", "Keypad overall body width"),
+            ("Keypad_Body_H", 6.30, "mm", "Keypad overall body height"),
+            ("Keypad_Overhang_B", 0.40, "mm", "PCB and electrical connector overhang off bottom"),
+            ("Keypad_Cut_W", 6.00, "mm", "Keypad cutout width"),
+            ("Keypad_Cut_H", 5.70, "mm", "Keypad cutout height"),
             ("Keypad_Center_Y", -2.2, "mm", "Y offset of keypad center from origin"),
+            ("Keypad_Hole_DX", 6.00, "mm", "Keypad M2.5 mounting hole X spacing"),
+            ("Keypad_Hole_DY", 5.85, "mm", "Keypad M2.5 mounting hole Y spacing"),
+            ("Keypad_Standoff_H", 0.10, "mm", "Height of keypad mounting posts inside front face"),
+            ("Keypad_Boss_OD", 0.50, "mm", "Outer diameter of keypad mounting posts"),
+            ("Keypad_Hole_ID", 0.21, "mm", "Pilot hole diameter for keypad screws (M2.5)"),
             
             # Adafruit 326 (0.96" OLED STEMMA QT) - Positioned at top
             ("OLED_Win_W", 2.45, "mm", "OLED active viewing window width"),
@@ -122,9 +130,9 @@ def run(context):
         cutSketch.name = "Front_Cutouts_Sketch"
         fLines = cutSketch.sketchCurves.sketchLines
 
-        # 1. Keypad 3844 cutout
+        # 1. Keypad 3844 cutout (60.0 mm wide x 57.0 mm tall)
         kpCenter = adsk.core.Point3D.create(0, -2.2, 0)
-        kpRect = fLines.addCenterPointRectangle(kpCenter, adsk.core.Point3D.create(3.475, 1.675, 0))
+        kpRect = fLines.addCenterPointRectangle(kpCenter, adsk.core.Point3D.create(3.00, 0.65, 0))
         fDims = cutSketch.sketchDimensions
         fDims.addDistanceDimension(kpRect.item(0).startSketchPoint, kpRect.item(0).endSketchPoint, adsk.fusion.DimensionOrientations.HorizontalDimensionOrientation, pt_text).parameter.expression = "Keypad_Cut_W"
         fDims.addDistanceDimension(kpRect.item(1).startSketchPoint, kpRect.item(1).endSketchPoint, adsk.fusion.DimensionOrientations.VerticalDimensionOrientation, pt_text).parameter.expression = "Keypad_Cut_H"
@@ -171,6 +179,35 @@ def run(context):
         stExt.setDistanceExtent(False, adsk.core.ValueInput.createByString("OLED_Standoff_H"))
         stExt.participantBodies = [frontBody]
         extrudes.add(stExt)
+
+        # ==========================================================
+        # KEYPAD 3844 MOUNTING POSTS (INSIDE FRONT FACE)
+        # ==========================================================
+        kpStSketch = sketches.add(cavityPlane)
+        kpStSketch.name = "Keypad_Standoffs_Sketch"
+        kpStCircles = kpStSketch.sketchCurves.sketchCircles
+
+        kdx = 3.00   # 60.0 mm / 2 (Keypad_Hole_DX)
+        kdy = 2.925  # 58.5 mm / 2 (Keypad_Hole_DY)
+        kcy = -2.20  # Matches Keypad_Center_Y
+
+        for sx in [-kdx, kdx]:
+            for sy in [kcy - kdy, kcy + kdy]:
+                # Outer boss (5.0 mm dia) + inner M2.5 pilot hole (2.1 mm dia)
+                kpStCircles.addByCenterRadius(adsk.core.Point3D.create(sx, sy, 0), 0.25)
+                kpStCircles.addByCenterRadius(adsk.core.Point3D.create(sx, sy, 0), 0.105)
+
+        kpBossCol = adsk.core.ObjectCollection.create()
+        for i in range(kpStSketch.profiles.count):
+            prof = kpStSketch.profiles.item(i)
+            # Select annular rings (area > inner circle area)
+            if prof.areaProperties().area > 0.08:
+                kpBossCol.add(prof)
+
+        kpStExt = extrudes.createInput(kpBossCol, adsk.fusion.FeatureOperations.JoinFeatureOperation)
+        kpStExt.setDistanceExtent(False, adsk.core.ValueInput.createByString("Keypad_Standoff_H"))
+        kpStExt.participantBodies = [frontBody]
+        extrudes.add(kpStExt)
 
         # ==========================================================
         # CORNER SCREW BOSSES (4 CORNERS INSIDE SHELL)
@@ -252,7 +289,7 @@ def run(context):
         slCut.participantBodies = [backBody]
         extrudes.add(slCut)
 
-        ui.messageBox('Enclosure created!\n\nBodies:\n1. Keypad_OLED_Front_Bezel\n2. Keypad_OLED_Rear_Backplate\n\nUse "Modify > Change Parameters" to adjust fit.')
+        ui.messageBox('Enclosure created!\n\nBodies:\n1. Keypad_OLED_Front_Bezel (with OLED & 1mm Keypad mounting posts)\n2. Keypad_OLED_Rear_Backplate\n\nUse "Modify > Change Parameters" to adjust fit.')
 
     except:
         if ui:
